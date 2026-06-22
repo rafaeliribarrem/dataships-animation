@@ -1,4 +1,6 @@
 {
   "buildCommand": null,
-  "outputDirectory": "src"
+  "installCommand": null,
+  "outputDirectory": "src",
+  "framework": null
 }

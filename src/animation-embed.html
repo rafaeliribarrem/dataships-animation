@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Animation Embed</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.9/babel.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body,#root{width:100%;height:100%;overflow:hidden}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo } = React;
+
+// ─── Constants ───────────────────────────────────────────────
+const FPS = 30;
+const ANIM_DURATION = 240;
+const TRANS_DURATION = 30;
+const SEGMENT_DURATION = ANIM_DURATION + TRANS_DURATION;
+const TOTAL_FRAMES = SEGMENT_DURATION * 4;
+const SEG_EMAIL_START = 30;
+const SEG_EMAIL_END = 105;
+const SEG_SCRAMBLE_START = 105;
+const LOOP_MS = (TOTAL_FRAMES / FPS) * 1000;
+
+// ─── Wall-clock frame counter (replaces Remotion) ────────────
+// Uses Date.now() so multiple iframes always compute the same frame.
+function useCurrentFrame() {
+  const [frame, setFrame] = useState(
+    () => Math.floor((Date.now() % LOOP_MS) / (1000 / FPS))
+  );
+  useEffect(() => {
+    let raf;
+    const tick = () => {
+      setFrame(Math.floor((Date.now() % LOOP_MS) / (1000 / FPS)));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return frame;
+}
+
+// ─── Animation data ──────────────────────────────────────────
+const profiles = [
+  {
+    profile: { name: "Sarah Marshall", location: "Los Angeles, CA, USA", countryFlag: "\u{1F1FA}\u{1F1F8}", image: "images/profile-4.png" },
+    requiredLaws: { laws: ["CCPA", "TCPA", "CAN-SPAM"] },
+    consentOptimizations: { email: "Implied Consent", sms: "Double Opt-in", purchaseType: "First-time purchase" },
+    statsGrid: {
+      initial: { purchaseCount: 0, cartValue: "$85", email: "Not subscribed", sms: "Not subscribed" },
+      final:   { purchaseCount: 1, cartValue: "$135", email: "Subscribed", sms: "Subscribed" },
+    },
+    predictedLTV: { initial: "--", final: "$520" },
+    leftSide: {
+      country: "United States", city: "Los Angeles", state: "California", checkoutAmount: "$135.36",
+      consentBox: { type: "opt-in", showCheckmark: true, inputValue: "sarah.marshall@gmail.com", inputPlaceholder: "", description: "We would like to email you news, special offers and other promotional material that may be of interest to you. Tick the box to opt in." },
+    },
+  },
+  {
+    profile: { name: "James Whitfield", location: "London, United Kingdom", countryFlag: "\u{1F1EC}\u{1F1E7}", image: "images/profile-2.png" },
+    requiredLaws: { laws: ["UKGDPR", "PECR"] },
+    consentOptimizations: { email: "Soft opt-in", sms: "Soft opt-in", purchaseType: "First-time purchase" },
+    statsGrid: {
+      initial: { purchaseCount: 0, cartValue: "\u00A342", email: "Not subscribed", sms: "Not subscribed" },
+      final:   { purchaseCount: 0, cartValue: "\u00A342", email: "Subscribed", sms: "Subscribed" },
+    },
+    predictedLTV: { initial: "--", final: "\u00A3178" },
+    leftSide: {
+      country: "United Kingdom", city: "London", state: "England", checkoutAmount: "\u00A342.00",
+      consentBox: { type: "opt-out", showCheckmark: false, inputValue: "j.whitfield@gmail.com", inputPlaceholder: "", description: "We would like to email you news, special offers and other promotional material that may be of interest to you. Tick the box to opt out." },
+    },
+  },
+  {
+    profile: { name: "Lotte van den Berg", location: "Amsterdam, Netherlands", countryFlag: "\u{1F1F3}\u{1F1F1}", image: "images/profile-3.png" },
+    requiredLaws: { laws: ["GDPR", "Telecommunicatiewet"] },
+    consentOptimizations: { email: "Soft opt-in", sms: "Soft opt-in", purchaseType: "Incentive" },
+    statsGrid: {
+      initial: { purchaseCount: 1, cartValue: "\u20AC165", email: "Not subscribed", sms: "Subscribed" },
+      final:   { purchaseCount: 2, cartValue: "\u20AC165", email: "Subscribed", sms: "Subscribed" },
+    },
+    predictedLTV: { initial: "--", final: "\u20AC460" },
+    leftSide: {
+      country: "Netherlands", city: "Amsterdam", state: "North Holland", checkoutAmount: "\u20AC165.00",
+      consentBox: { type: "incentive", showCheckmark: true, inputValue: "+31 6 1234 5678", inputPlaceholder: "Email or mobile phone number", description: "We noticed you're not on our email list. Re-subscribe and we'll send you a code for 15% off!" },
+    },
+  },
+  {
+    profile: { name: "Ethan Calloway", location: "Vancouver, Canada", countryFlag: "\u{1F1E8}\u{1F1E6}", image: "images/profile-1.png" },
+    requiredLaws: { laws: ["CASL"] },
+    consentOptimizations: { initialEmail: "Explicit opt-in", email: "Soft opt-in", initialSms: "Explicit opt-in", sms: "Soft opt-in", purchaseType: "Already subscribed" },
+    statsGrid: {
+      initial: { purchaseCount: 7, cartValue: "$45", email: "Subscribed", sms: "Subscribed" },
+      final:   { purchaseCount: 7, cartValue: "$45", email: "Subscribed", sms: "Subscribed" },
+    },
+    predictedLTV: { initial: "$305", final: "$305" },
+    leftSide: {
+      country: "Canada", city: "Vancouver", state: "British Columbia", checkoutAmount: "$45.00",
+      consentBox: { type: "none", showCheckmark: false, inputValue: "ethan.calloway@gmail.com", inputPlaceholder: "", description: "" },
+    },
+  },
+];
+
+// ─── Utilities ───────────────────────────────────────────────
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function easeInOutCubic(t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; }
+function seededRandom(seed) { const x = Math.sin(seed * 9301 + 49297) * 49297; return x - Math.floor(x); }
+
+const SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#@!%&*";
+const CONSENT_BOX_STYLE = { backgroundColor: "rgba(16,164,255,0.06)", boxShadow: "inset 0 0 0 2px #FFFFFF, 0 8px 12px -6px rgba(16,164,255,0.267)" };
+const FORM_FIELD_BG = { backgroundColor: "rgba(0,0,0,0.02)" };
+const LAW_PILL_BG = { backgroundColor: "rgba(16,164,255,0.08)" };
+
+// ─── TextScramble ────────────────────────────────────────────
+function TextScramble({ initialText, finalText, progress, className }) {
+  const result = useMemo(() => {
+    if (initialText === finalText) return finalText;
+    if (progress <= 0) return initialText;
+    if (progress >= 1) return finalText;
+    const maxLen = Math.max(initialText.length, finalText.length);
+    const chars = [];
+    for (let i = 0; i < maxLen; i++) {
+      const resolveAt = 0.3 + (i / maxLen) * 0.7;
+      if (progress >= resolveAt) {
+        chars.push(finalText[i] || "");
+      } else {
+        const tick = Math.floor(progress * 30);
+        const seed = i * 1000 + tick;
+        const idx = Math.floor(seededRandom(seed) * SCRAMBLE_CHARS.length);
+        chars.push(SCRAMBLE_CHARS[idx]);
+      }
+    }
+    return chars.join("");
+  }, [initialText, finalText, progress]);
+  return <span className={className}>{result}</span>;
+}
+
+// ─── ShimmerOverlay ──────────────────────────────────────────
+function ShimmerOverlay({ progress }) {
+  if (progress <= 0 || progress >= 1) return null;
+  const eased = easeInOutCubic(progress);
+  const pos = eased * 130 - 15;
+  const globalOpacity = Math.max(0, 1 - Math.abs(progress - 0.5) / 0.45);
+  return (
+    <div style={{
+      position: "absolute", inset: 0, borderRadius: "inherit", pointerEvents: "none", opacity: globalOpacity,
+      background: `linear-gradient(90deg, transparent ${pos-30}%, rgba(16,164,255,0.04) ${pos-16}%, rgba(16,164,255,0.09) ${pos}%, rgba(16,164,255,0.04) ${pos+16}%, transparent ${pos+30}%)`
+    }} />
+  );
+}
+
+// ─── ConsentBox ──────────────────────────────────────────────
+function ConsentBox({ data, displayInput, isTyping, checkboxReveal = 1, checkmarkProgress = 0 }) {
+  const boxType = data.leftSide.consentBox.type;
+  const hasCheckbox = boxType === "opt-out" || boxType === "incentive";
+  const isIncentive = boxType === "incentive";
+  const revealEased = easeInOutCubic(clamp01(checkboxReveal));
+  const showPrivacy = boxType !== "incentive" && boxType !== "none";
+  const placeholder = data.leftSide.consentBox.inputPlaceholder;
+
+  return (
+    <div className="rounded-[20px] border-[2px] border-[#10A4FF]/10 px-4 pt-4 pb-4" style={CONSENT_BOX_STYLE}>
+      <div>
+        <span className="text-[13px] font-semibold text-gray-800">Contact</span>
+        <div className="mt-1.5 rounded-[14px] border border-gray-300 bg-white px-4 flex items-center" style={{ minHeight: 44 }}>
+          {displayInput ? (
+            <span className="text-[13px] text-gray-900">{displayInput}</span>
+          ) : placeholder ? (
+            <span className="text-[13px] text-gray-400">{placeholder}</span>
+          ) : null}
+          {isTyping && (
+            <span className="text-gray-400" style={{ borderRight: "2px solid #999", height: "16px", display: "inline-block", marginLeft: "1px" }} />
+          )}
+        </div>
+      </div>
+      {hasCheckbox && (
+        <div style={{ maxHeight: revealEased * 200, opacity: revealEased, overflow: "hidden" }}>
+          <div className="flex items-start gap-2.5 mt-3">
+            <div className="mt-0.5 w-5 h-5 rounded-[4px] border-2 border-[#10A4FF] flex items-center justify-center flex-shrink-0"
+              style={{ backgroundColor: isIncentive ? `rgba(16,164,255,${checkmarkProgress})` : "transparent" }}>
+              {data.leftSide.consentBox.showCheckmark && (
+                <svg style={{ opacity: checkmarkProgress }} width="12" height="12" viewBox="0 0 24 24" fill="none"
+                  stroke={isIncentive ? "white" : "#10A4FF"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+              )}
+            </div>
+            <p className="text-[12.5px] leading-[1.45] text-gray-700">{data.leftSide.consentBox.description}</p>
+          </div>
+        </div>
+      )}
+      {showPrivacy && (
+        <p className="mt-3 text-[11.5px] leading-[1.5] text-gray-500">
+          <a href="#" className="text-[#29a9e0] underline">Click here</a>{" "}
+          for an overview of how your personal data is processed for marketing or see our{" "}
+          <a href="#" className="text-[#29a9e0] underline">Privacy Policy</a>{" "}
+          for further information.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ─── TransitionConsentBox ────────────────────────────────────
+function TransitionConsentBox({ current, next, progress, displayInput }) {
+  const currentBox = current.leftSide.consentBox;
+  const nextBox = next.leftSide.consentBox;
+  const eased = easeInOutCubic(progress);
+  const currentHasCheckbox = currentBox.type === "opt-out" || currentBox.type === "incentive";
+  const nextHasCheckbox = nextBox.type === "opt-out" || nextBox.type === "incentive";
+  const currentHasPrivacy = currentBox.type !== "incentive" && currentBox.type !== "none";
+  const nextHasPrivacy = nextBox.type !== "incentive" && nextBox.type !== "none";
+  const currentIsIncentive = currentBox.type === "incentive";
+  const slideOut = -6 * eased;
+  const slideIn = 6 * (1 - eased);
+  const inputFade = eased;
+  const showCurrentCheckmark = currentIsIncentive && currentBox.showCheckmark;
+  const hasCurrentVariable = currentHasCheckbox || currentHasPrivacy;
+  const hasNextVariable = nextHasCheckbox || nextHasPrivacy;
+
+  return (
+    <div className="rounded-[20px] border-[2px] border-[#10A4FF]/10 px-4 pt-4 pb-4" style={CONSENT_BOX_STYLE}>
+      <div>
+        <span className="text-[13px] font-semibold text-gray-800">Contact</span>
+        <div className="mt-1.5 rounded-[14px] border border-gray-300 bg-white px-4 flex items-center" style={{ minHeight: 44 }}>
+          <span style={{ display: "grid" }}>
+            <span className="text-[13px] text-gray-900" style={{ gridArea: "1/1", opacity: 1 - inputFade, transform: `translateY(${slideOut}px)` }}>
+              {displayInput}
+            </span>
+            {nextBox.inputPlaceholder ? (
+              <span className="text-[13px] text-gray-400" style={{ gridArea: "1/1", opacity: inputFade, transform: `translateY(${slideIn}px)` }}>
+                {nextBox.inputPlaceholder}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      </div>
+      {(hasCurrentVariable || hasNextVariable) && (
+        <div style={{ display: "grid" }}>
+          {hasCurrentVariable && (
+            <div style={{ gridArea: "1/1", opacity: 1 - eased, transform: `translateY(${slideOut}px)`, maxHeight: `${(1 - eased) * 500}px`, overflow: "hidden" }}>
+              {currentHasCheckbox && (
+                <div className="flex items-start gap-2.5 mt-3">
+                  <div className="mt-0.5 w-5 h-5 rounded-[4px] border-2 border-[#10A4FF] flex items-center justify-center flex-shrink-0"
+                    style={{ backgroundColor: showCurrentCheckmark ? "rgba(16,164,255,1)" : "transparent" }}>
+                    {showCurrentCheckmark && (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    )}
+                  </div>
+                  <p className="text-[12.5px] leading-[1.45] text-gray-700">{currentBox.description}</p>
+                </div>
+              )}
+              {currentHasPrivacy && (
+                <p className="mt-3 text-[11.5px] leading-[1.5] text-gray-500">
+                  <a href="#" className="text-[#29a9e0] underline">Click here</a>{" "}
+                  for an overview of how your personal data is processed for marketing or see our{" "}
+                  <a href="#" className="text-[#29a9e0] underline">Privacy Policy</a>{" "}
+                  for further information.
+                </p>
+              )}
+            </div>
+          )}
+          {hasNextVariable && (
+            <div style={{ gridArea: "1/1", opacity: eased, transform: `translateY(${slideIn}px)`, maxHeight: `${eased * 500}px`, overflow: "hidden" }}>
+              {nextHasCheckbox && (
+                <div className="flex items-start gap-2.5 mt-3">
+                  <div className="mt-0.5 w-5 h-5 rounded-[4px] border-2 border-[#10A4FF] flex items-center justify-center flex-shrink-0"
+                    style={{ backgroundColor: "transparent" }} />
+                  <p className="text-[12.5px] leading-[1.45] text-gray-700">{nextBox.description}</p>
+                </div>
+              )}
+              {nextHasPrivacy && (
+                <p className="mt-3 text-[11.5px] leading-[1.5] text-gray-500">
+                  <a href="#" className="text-[#29a9e0] underline">Click here</a>{" "}
+                  for an overview of how your personal data is processed for marketing or see our{" "}
+                  <a href="#" className="text-[#29a9e0] underline">Privacy Policy</a>{" "}
+                  for further information.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── LeftColumn (phone mockup) ───────────────────────────────
+function LeftColumn({ current, next, leftFade, inTransition, transProgress, displayInput, isTyping, checkboxReveal, checkmarkProgress }) {
+  return (
+    <div className="flex justify-center">
+      <div style={{
+        width: 414, height: 544, overflow: "hidden", position: "relative",
+        maskImage: "linear-gradient(to bottom, transparent 0%, black 25%)",
+        WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 25%)",
+      }}>
+        <div className="w-[414px] h-[888px] rounded-[2.5rem] border-2 border-zinc-600 bg-[#FFFFFF] flex flex-col justify-end overflow-hidden"
+          style={{ position: "absolute", bottom: 0 }}>
+          <div className="px-5 pb-6 flex flex-col gap-3">
+            {/* Country/region */}
+            <div className="relative rounded-lg border border-gray-300 px-4 pt-3 pb-3" style={FORM_FIELD_BG}>
+              <span className="absolute top-2 left-4 text-[11px] text-gray-400">Country/region</span>
+              <div className="flex items-center justify-between pt-3">
+                <span className="text-[15px] font-medium text-gray-900" style={{ display: "grid" }}>
+                  <span style={{ gridArea: "1/1", opacity: 1 - leftFade }}>{current.leftSide.country}</span>
+                  <span style={{ gridArea: "1/1", opacity: leftFade }}>{next.leftSide.country}</span>
+                </span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gray-900"><path d="M6 9l6 6 6-6" /></svg>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-gray-300 px-4 py-4" style={FORM_FIELD_BG}>
+                <span className="text-[13px] text-gray-400">First Name(optional)</span>
+              </div>
+              <div className="rounded-lg border border-gray-300 px-4 py-4" style={FORM_FIELD_BG}>
+                <span className="text-[13px] text-gray-400">Last Name</span>
+              </div>
+            </div>
+
+            <div className="relative rounded-lg border border-gray-300 px-4 py-4 flex items-center justify-between" style={FORM_FIELD_BG}>
+              <span className="text-[13px] text-gray-400">Address</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gray-400">
+                <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
+              </svg>
+            </div>
+
+            <div className="rounded-lg border border-gray-300 px-4 py-4" style={FORM_FIELD_BG}>
+              <span className="text-[13px] text-gray-400">Apartment, suite, etc. (optional)</span>
+            </div>
+
+            {/* City */}
+            <div className="rounded-lg border border-gray-300 px-4 pt-3 pb-3" style={FORM_FIELD_BG}>
+              <span className="text-[11px] text-gray-400">City</span>
+              <p className="text-[15px] font-medium text-gray-900 mt-0.5" style={{ display: "grid" }}>
+                <span style={{ gridArea: "1/1", opacity: 1 - leftFade }}>{current.leftSide.city}</span>
+                <span style={{ gridArea: "1/1", opacity: leftFade }}>{next.leftSide.city}</span>
+              </p>
+            </div>
+
+            {/* State/territory + Postcode */}
+            <div className="grid grid-cols-[1.2fr_1fr] gap-3">
+              <div className="relative rounded-lg border border-gray-300 px-4 pt-3 pb-3" style={FORM_FIELD_BG}>
+                <span className="text-[11px] text-gray-400">State/territory</span>
+                <div className="flex items-center justify-between mt-0.5">
+                  <span className="text-[15px] font-medium text-gray-900" style={{ display: "grid" }}>
+                    <span style={{ gridArea: "1/1", opacity: 1 - leftFade }}>{current.leftSide.state}</span>
+                    <span style={{ gridArea: "1/1", opacity: leftFade }}>{next.leftSide.state}</span>
+                  </span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gray-900"><path d="M6 9l6 6 6-6" /></svg>
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-gray-300 px-4 py-4" style={FORM_FIELD_BG}>
+                <span className="text-[13px] text-gray-400">Postcode</span>
+              </div>
+            </div>
+
+            {inTransition ? (
+              <TransitionConsentBox current={current} next={next} progress={transProgress} displayInput={displayInput} />
+            ) : (
+              <ConsentBox data={current} displayInput={displayInput} isTyping={isTyping} checkboxReveal={checkboxReveal} checkmarkProgress={checkmarkProgress} />
+            )}
+
+            <button className="w-full py-4 rounded-full bg-[#10A4FF] text-white text-[16px] font-semibold tracking-wide mt-1">
+              <span style={{ display: "grid" }}>
+                <span style={{ gridArea: "1/1", opacity: 1 - leftFade }}>Checkout {current.leftSide.checkoutAmount}</span>
+                <span style={{ gridArea: "1/1", opacity: leftFade }}>Checkout {next.leftSide.checkoutAmount}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── RightColumn (dashboard cards) ───────────────────────────
+function RightColumn({
+  current, next, leftFade, inTransition,
+  transProfileP, transEmailOptP, transSmsOptP, transPurchaseTypeP,
+  transPurchaseP, transCartP, transEmailStatP, transSmsStatP, transLtvP,
+  consentEmailAnimP, consentSmsAnimP,
+  purchaseCF, cartCF, emailStatCF, smsStatCF, ltvCF,
+  statsShimmer, ltvShimmer,
+}) {
+  return (
+    <div className="flex flex-col gap-4 w-[414px]">
+      {/* Profile card */}
+      <div className="rounded-[16px] border border-[#1a2e3d] bg-[#0a1a24] p-2.5 flex items-center gap-4">
+        <div style={{ display: "grid" }}>
+          <img src={current.profile.image} alt={current.profile.name}
+            className="w-14 h-14 rounded-[10px] border border-[#FFFFFF]/30 object-cover"
+            style={{ gridArea: "1/1", opacity: 1 - leftFade }} />
+          <img src={next.profile.image} alt={next.profile.name}
+            className="w-14 h-14 rounded-[10px] border border-[#FFFFFF]/30 object-cover"
+            style={{ gridArea: "1/1", opacity: leftFade }} />
+        </div>
+        <div className="flex flex-col">
+          <TextScramble initialText={current.profile.name} finalText={next.profile.name} progress={transProfileP} className="text-white font-semibold text-[15px]" />
+          <span className="text-[#8a9baa] text-[13px] flex items-center gap-1.5">
+            <span style={{ display: "grid" }}>
+              <span className="text-base" style={{ gridArea: "1/1", opacity: 1 - leftFade }}>{current.profile.countryFlag}</span>
+              <span className="text-base" style={{ gridArea: "1/1", opacity: leftFade }}>{next.profile.countryFlag}</span>
+            </span>{" "}
+            <TextScramble initialText={current.profile.location} finalText={next.profile.location} progress={transProfileP} className="text-[#8a9baa] text-[13px]" />
+          </span>
+        </div>
+      </div>
+
+      {/* Required Laws */}
+      <div className="flex flex-col gap-2">
+        <h3 className="text-white font-normal text-[16px]">Required Laws</h3>
+        <div className="flex gap-2" style={{ display: "grid" }}>
+          <div className="flex gap-2" style={{ gridArea: "1/1", opacity: 1 - leftFade }}>
+            {current.requiredLaws.laws.map((law, i) => (
+              <span key={i} style={LAW_PILL_BG}
+                className={`px-4 py-1.5 rounded-full text-[#10A4FF] text-[13px] font-medium ${i === 0 ? "border-[2px] border-[#10A4FF]/10" : "border border-[#10a4ff]/40"}`}>
+                {law}
+              </span>
+            ))}
+          </div>
+          <div className="flex gap-2" style={{ gridArea: "1/1", opacity: leftFade }}>
+            {next.requiredLaws.laws.map((law, i) => (
+              <span key={i} style={LAW_PILL_BG}
+                className={`px-4 py-1.5 rounded-full text-[#10A4FF] text-[13px] font-medium ${i === 0 ? "border-[2px] border-[#10A4FF]/10" : "border border-[#10a4ff]/40"}`}>
+                {law}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Consent optimisations */}
+      <div className="flex flex-col gap-3">
+        <h3 className="text-white font-normal text-[16px]">Consent optimisations</h3>
+        <div className="rounded-2xl border border-[#1a2e3d] bg-[#0a1a24] px-4 py-4 flex items-center justify-between">
+          <span className="text-[#8a9baa] text-[14px]">Email</span>
+          <TextScramble
+            initialText={inTransition ? current.consentOptimizations.email : (current.consentOptimizations.initialEmail || current.consentOptimizations.email)}
+            finalText={inTransition ? (next.consentOptimizations.initialEmail || next.consentOptimizations.email) : current.consentOptimizations.email}
+            progress={inTransition ? transEmailOptP : consentEmailAnimP}
+            className="text-white font-medium text-[14px]" />
+        </div>
+        <div className="rounded-2xl border border-[#1a2e3d] bg-[#0a1a24] px-4 py-4 flex items-center justify-between">
+          <span className="text-[#8a9baa] text-[14px]">SMS</span>
+          <TextScramble
+            initialText={inTransition ? current.consentOptimizations.sms : (current.consentOptimizations.initialSms || current.consentOptimizations.sms)}
+            finalText={inTransition ? (next.consentOptimizations.initialSms || next.consentOptimizations.sms) : current.consentOptimizations.sms}
+            progress={inTransition ? transSmsOptP : consentSmsAnimP}
+            className="text-white font-medium text-[14px]" />
+        </div>
+      </div>
+
+      {/* Purchase type */}
+      <div className="rounded-2xl border border-[#10a4ff]/20 bg-[#10a4ff]/10 px-4 py-4 flex items-center justify-between">
+        <span className="text-white font-medium text-[14px]">Consent optimizations</span>
+        <TextScramble
+          initialText={current.consentOptimizations.purchaseType}
+          finalText={inTransition ? next.consentOptimizations.purchaseType : current.consentOptimizations.purchaseType}
+          progress={inTransition ? transPurchaseTypeP : 0}
+          className="text-[#10a4ff] font-medium text-[14px]" />
+      </div>
+
+      {/* Stats grid */}
+      <div className="rounded-2xl border border-[#1a2e3d] bg-[#0a1a24] p-4" style={{ position: "relative", overflow: "hidden" }}>
+        {!inTransition && <ShimmerOverlay progress={statsShimmer} />}
+        <div className="grid grid-cols-2 gap-y-5 gap-x-8">
+          <div className="flex flex-col gap-1">
+            <span className="text-[#5a7080] text-[12px]">Purchase count:</span>
+            <TextScramble
+              initialText={inTransition ? String(current.statsGrid.final.purchaseCount) : String(current.statsGrid.initial.purchaseCount)}
+              finalText={inTransition ? String(next.statsGrid.initial.purchaseCount) : String(current.statsGrid.final.purchaseCount)}
+              progress={inTransition ? transPurchaseP : purchaseCF}
+              className="text-white font-normal text-[16px]" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[#5a7080] text-[12px]">Cart Value:</span>
+            <TextScramble
+              initialText={inTransition ? current.statsGrid.final.cartValue : current.statsGrid.initial.cartValue}
+              finalText={inTransition ? next.statsGrid.initial.cartValue : current.statsGrid.final.cartValue}
+              progress={inTransition ? transCartP : cartCF}
+              className="text-white font-normal text-[16px]" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[#5a7080] text-[12px]">Email:</span>
+            <TextScramble
+              initialText={inTransition ? current.statsGrid.final.email : current.statsGrid.initial.email}
+              finalText={inTransition ? next.statsGrid.initial.email : current.statsGrid.final.email}
+              progress={inTransition ? transEmailStatP : emailStatCF}
+              className="text-white font-normal text-[14px]" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[#5a7080] text-[12px]">SMS:</span>
+            <TextScramble
+              initialText={inTransition ? current.statsGrid.final.sms : current.statsGrid.initial.sms}
+              finalText={inTransition ? next.statsGrid.initial.sms : current.statsGrid.final.sms}
+              progress={inTransition ? transSmsStatP : smsStatCF}
+              className="text-white font-normal text-[14px]" />
+          </div>
+        </div>
+      </div>
+
+      {/* Predicted LTV */}
+      <div className="rounded-2xl border border-[#1a2e3d] bg-[#0a1a24] px-5 py-4 flex items-center justify-between" style={{ position: "relative", overflow: "hidden" }}>
+        {!inTransition && <ShimmerOverlay progress={ltvShimmer} />}
+        <span className="text-[#5a7080] text-[14px]">Predicted LTV:</span>
+        <TextScramble
+          initialText={inTransition ? current.predictedLTV.final : current.predictedLTV.initial}
+          finalText={inTransition ? next.predictedLTV.initial : current.predictedLTV.final}
+          progress={inTransition ? transLtvP : ltvCF}
+          className="text-white font-normal text-[16px]" />
+      </div>
+    </div>
+  );
+}
+
+// ─── Main composition ────────────────────────────────────────
+function AnimationComposition({ side, bgColor }) {
+  const frame = useCurrentFrame();
+  const numProfiles = profiles.length;
+  const segIdx = Math.floor(frame / SEGMENT_DURATION) % numProfiles;
+  const localFrame = frame % SEGMENT_DURATION;
+  const inTransition = localFrame >= ANIM_DURATION;
+  const transProgress = inTransition ? clamp01((localFrame - ANIM_DURATION) / TRANS_DURATION) : 0;
+  const current = profiles[segIdx];
+  const next = profiles[(segIdx + 1) % numProfiles];
+  const inputProgress = clamp01((localFrame - SEG_EMAIL_START) / (SEG_EMAIL_END - SEG_EMAIL_START));
+  const inputChars = current.leftSide.consentBox.inputValue.length;
+  const charsVisible = inTransition ? inputChars : Math.floor(inputProgress * inputChars);
+  const displayInput = current.leftSide.consentBox.inputValue.slice(0, charsVisible);
+  const isTyping = !inTransition && inputProgress > 0 && inputProgress < 1;
+  const checkboxReveal = 1;
+  const checkmarkProgress = clamp01((localFrame - SEG_EMAIL_END) / 10);
+  const scrambleP = (offset, duration = 20) => clamp01((localFrame - (SEG_SCRAMBLE_START + offset)) / duration);
+  const purchaseCF = scrambleP(0);
+  const cartCF = scrambleP(10);
+  const emailStatCF = scrambleP(20);
+  const smsStatCF = scrambleP(30);
+  const ltvCF = scrambleP(40);
+  const consentEmailAnimP = scrambleP(25);
+  const consentSmsAnimP = scrambleP(35);
+  const statsShimmer = clamp01((localFrame - SEG_SCRAMBLE_START) / 55);
+  const ltvShimmer = clamp01((localFrame - (SEG_SCRAMBLE_START + 40)) / 25);
+  const transScrP = (offset) => clamp01((transProgress * TRANS_DURATION - offset) / 15);
+  const transProfileP = transScrP(0);
+  const transEmailOptP = transScrP(4);
+  const transSmsOptP = transScrP(6);
+  const transPurchaseTypeP = transScrP(8);
+  const transPurchaseP = transScrP(3);
+  const transCartP = transScrP(5);
+  const transEmailStatP = transScrP(7);
+  const transSmsStatP = transScrP(9);
+  const transLtvP = transScrP(11);
+  const leftFade = easeInOutCubic(transProgress);
+
+  const leftProps = { current, next, leftFade, inTransition, transProgress, displayInput, isTyping, checkboxReveal, checkmarkProgress };
+  const rightProps = {
+    current, next, leftFade, inTransition,
+    transProfileP, transEmailOptP, transSmsOptP, transPurchaseTypeP,
+    transPurchaseP, transCartP, transEmailStatP, transSmsStatP, transLtvP,
+    consentEmailAnimP, consentSmsAnimP,
+    purchaseCF, cartCF, emailStatCF, smsStatCF, ltvCF,
+    statsShimmer, ltvShimmer,
+  };
+
+  const rootStyle = { width: "100%", height: "100%", overflow: "hidden", backgroundColor: bgColor };
+
+  if (side === "left") {
+    return (
+      <div className="text-white flex flex-col items-center px-4 py-10" style={rootStyle}>
+        <h2 className="text-2xl md:text-3xl font-bold text-white text-center mb-8">What shoppers see</h2>
+        <LeftColumn {...leftProps} />
+      </div>
+    );
+  }
+
+  if (side === "right") {
+    return (
+      <div className="text-white flex flex-col items-center px-4 py-10" style={rootStyle}>
+        <h2 className="text-2xl md:text-3xl font-bold text-white text-center mb-8">What we take care of</h2>
+        <RightColumn {...rightProps} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-white flex flex-col items-center px-4 py-16" style={rootStyle}>
+      <div className="w-full max-w-6xl">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-x-6">
+          <h2 className="text-2xl md:text-3xl font-bold text-white text-center mb-8">What shoppers see</h2>
+          <span className="text-2xl md:text-3xl font-bold text-[#10a4ff] pt-1">VS</span>
+          <h2 className="text-2xl md:text-3xl font-bold text-white text-center mb-8">What we take care of</h2>
+          <LeftColumn {...leftProps} />
+          <div />
+          <RightColumn {...rightProps} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── App (reads URL params) ──────────────────────────────────
+function App() {
+  const params = new URLSearchParams(window.location.search);
+  const side = params.get("side") || "both";
+  const bgColor = params.get("bg") || "#010d15";
+  return <AnimationComposition side={side} bgColor={bgColor} />;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
